@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>VelAI License Admin — Detail</title>
+  <style>
+    body { font-family: -apple-system, Arial, sans-serif; margin: 2rem; color: #1a1a1a; }
+    h1 { font-size: 1.2rem; }
+    h2 { font-size: 1rem; margin-top: 2rem; }
+    table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+    th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #ddd; font-size: 0.9rem; }
+    th { background: #f5f5f5; }
+    a { color: #2a5db0; text-decoration: none; }
+    .info-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1rem; }
+    .info-card { border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px; }
+    .info-card .label { font-size: 0.75rem; color: #777; text-transform: uppercase; }
+    .info-card .value { font-size: 1.1rem; margin-top: 4px; }
+    .badge { padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; }
+    .badge.active { background: #d4edda; color: #155724; }
+    .badge.warning { background: #ffe69c; color: #664d03; }
+    .badge.revoked { background: #f8d7da; color: #721c24; }
+  </style>
+</head>
+<body>
+  <p><a href="{{ url_for('admin_dashboard', token=token) }}">&larr; back to all licenses</a></p>
+
+  {% if license %}
+  <h1>{{ license.client or "Unknown client" }}</h1>
+
+  <div class="info-grid">
+    <div class="info-card"><div class="label">License hash</div><div class="value">{{ license.license_hash[:20] }}...</div></div>
+    <div class="info-card"><div class="label">Plan / Tier</div><div class="value">{{ license.tier or "-" }}</div></div>
+    <div class="info-card"><div class="label">Status</div><div class="value"><span class="badge {{ license.status }}">{{ license.status }}</span></div></div>
+    <div class="info-card"><div class="label">Cluster ID</div><div class="value">{{ (license.cluster_id or "")[:20] }}...</div></div>
+    <div class="info-card"><div class="label">RCAs this month</div><div class="value">{{ license.mtd_usage }}{{ "/" ~ license.monthly_limit if license.monthly_limit else "" }} ({{ license.quota_pct }}%)</div></div>
+    <div class="info-card"><div class="label">Daily limit</div><div class="value">{{ license.daily_limit or "-" }}</div></div>
+    <div class="info-card"><div class="label">First seen</div><div class="value">{{ license.first_seen or "-" }}</div></div>
+    <div class="info-card"><div class="label">Last seen</div><div class="value">{{ license.last_seen or "-" }}</div></div>
+    <div class="info-card"><div class="label">Distinct clusters seen</div><div class="value">{{ license.distinct_clusters }}{{ " ⚠️" if license.distinct_clusters > 1 }}</div></div>
+  </div>
+
+  <p style="margin-top: 1rem;">
+    {% if not license.revoked %}
+    <form method="post" action="{{ url_for('admin_revoke', license_hash=license.license_hash, token=token) }}">
+      <button type="submit">Revoke</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('admin_unrevoke', license_hash=license.license_hash, token=token) }}">
+      <button type="submit">Activate</button>
+    </form>
+    {% endif %}
+  </p>
+  {% else %}
+  <h1>{{ license_hash[:24] }}...</h1>
+  <p>No registered metadata for this license yet (it has checked in, but was never registered at issuance).</p>
+  {% endif %}
+
+  <h2>Check-in history</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Timestamp (UTC)</th>
+        <th>Cluster ID</th>
+        <th>Source IP</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in checkins %}
+      <tr>
+        <td>{{ c.timestamp }}</td>
+        <td>{{ (c.cluster_id or "")[:24] }}...</td>
+        <td>{{ c.source_ip }}</td>
+        <td>{{ c.status }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">No check-ins recorded for this license.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

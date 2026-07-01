@@ -1,0 +1,34 @@
+# Apply this alongside the agent deployment, in the CLIENT's cluster.
+#
+# Guard 1 (guards/all_guards.py: _get_cluster_fingerprint) reads the kube-system
+# namespace UID to identify the cluster for licensing. That requires the agent's
+# pod to run under a ServiceAccount with permission to GET that one namespace —
+# nothing else. Set serviceAccountName: velai-rca-agent on the agent pod spec.
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: velai-rca-agent
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: velai-rca-agent-cluster-id-reader
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: ["kube-system"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: velai-rca-agent-cluster-id-reader
+subjects:
+  - kind: ServiceAccount
+    name: velai-rca-agent
+    namespace: default   # change to the namespace the agent is deployed into
+roleRef:
+  kind: ClusterRole
+  name: velai-rca-agent-cluster-id-reader
+  apiGroup: rbac.authorization.k8s.io

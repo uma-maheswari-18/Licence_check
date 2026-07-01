@@ -1,0 +1,99 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>VelAI License Admin</title>
+  <style>
+    body { font-family: -apple-system, Arial, sans-serif; margin: 2rem; color: #1a1a1a; }
+    h1 { font-size: 1.3rem; }
+    .toolbar { display: flex; gap: 0.75rem; margin: 1rem 0; align-items: center; }
+    .toolbar input, .toolbar select { padding: 6px 10px; font-size: 0.9rem; }
+    table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; }
+    th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #ddd; font-size: 0.9rem; }
+    th { background: #f5f5f5; }
+    tr.anomaly { background: #fff3cd; }
+    .badge { padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; white-space: nowrap; }
+    .badge.active { background: #d4edda; color: #155724; }
+    .badge.warning { background: #ffe69c; color: #664d03; }
+    .badge.revoked { background: #f8d7da; color: #721c24; }
+    .badge.moved { background: #ffe69c; color: #664d03; margin-left: 4px; }
+    .quota-bar { width: 100px; height: 8px; background: #eee; border-radius: 4px; overflow: hidden; }
+    .quota-bar > div { height: 100%; background: #2a8f4d; }
+    .quota-bar.warning > div { background: #d99a00; }
+    .quota-pct { font-size: 0.78rem; color: #555; }
+    a { color: #2a5db0; text-decoration: none; }
+    form.inline { display: inline; }
+    button { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>VelAI License Admin — Active Licenses</h1>
+
+  <form class="toolbar" method="get">
+    <input type="hidden" name="token" value="{{ token }}">
+    <input type="text" name="q" placeholder="Search client..." value="{{ q }}">
+    <select name="status" onchange="this.form.submit()">
+      <option value="" {{ 'selected' if not status }}>All statuses</option>
+      <option value="active" {{ 'selected' if status == 'active' }}>Active</option>
+      <option value="warning" {{ 'selected' if status == 'warning' }}>Warning</option>
+      <option value="revoked" {{ 'selected' if status == 'revoked' }}>Revoked</option>
+    </select>
+    <button type="submit">Filter</button>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Client</th>
+        <th>License hash</th>
+        <th>Cluster ID</th>
+        <th>Plan</th>
+        <th>RCAs (MTD)</th>
+        <th>Quota</th>
+        <th>Last check-in</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for lic in licenses %}
+      <tr class="{{ 'anomaly' if lic.distinct_clusters > 1 else '' }}">
+        <td>{{ lic.client or "-" }}</td>
+        <td><a href="{{ url_for('admin_license_detail', license_hash=lic.license_hash, token=token) }}">{{ lic.license_hash[:16] }}...</a></td>
+        <td>{{ (lic.cluster_id or "")[:16] }}...</td>
+        <td>{{ lic.tier or "-" }}</td>
+        <td>{{ lic.mtd_usage }}{{ "/" ~ lic.monthly_limit if lic.monthly_limit else "" }}</td>
+        <td>
+          {% if lic.monthly_limit %}
+          <div class="quota-bar {{ 'warning' if lic.quota_pct >= 80 }}">
+            <div style="width: {{ lic.quota_pct if lic.quota_pct <= 100 else 100 }}%"></div>
+          </div>
+          <span class="quota-pct">{{ lic.quota_pct }}%</span>
+          {% else %}
+          -
+          {% endif %}
+        </td>
+        <td>{{ lic.last_seen or lic.first_seen or "never" }}</td>
+        <td>
+          <span class="badge {{ lic.status }}">{{ lic.status }}</span>
+          {% if lic.distinct_clusters > 1 %}<span class="badge moved">moved clusters</span>{% endif %}
+        </td>
+        <td>
+          {% if not lic.revoked %}
+          <form class="inline" method="post" action="{{ url_for('admin_revoke', license_hash=lic.license_hash, token=token) }}">
+            <button type="submit">Revoke</button>
+          </form>
+          {% else %}
+          <form class="inline" method="post" action="{{ url_for('admin_unrevoke', license_hash=lic.license_hash, token=token) }}">
+            <button type="submit">Activate</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9">No licenses match.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{
+  "cluster_uid": "n/a \u2014 pre-hashed value received from enroll_cluster.py",
+  "source": "CLIENT_FINGERPRINT_HASH env var",
+  "fingerprint": "eaf502a7e0b16b4c28423e6e799e600343d5c0a5c94e2ed81fc831d93edcb898"
+}

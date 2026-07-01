@@ -1,0 +1,86 @@
+# Central license server — runs on the vendor's own cluster, not the client's.
+#
+# Before applying, create the two secrets it depends on:
+#   kubectl create secret generic license-server-keys \
+#     --from-file=private_key.pem=keys/private_key.pem \
+#     --from-file=server_cert.pem=keys/server_cert.pem
+#   kubectl create secret generic license-server-admin \
+#     --from-literal=ADMIN_TOKEN=<a-long-random-token>
+#
+# Single replica: the SQLite file (db.py) doesn't support multi-writer access.
+# Swap to Postgres + multiple replicas if you need horizontal scaling later.
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: license-server-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: license-server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # avoid two pods writing the same SQLite file during rollout
+  selector:
+    matchLabels:
+      app: license-server
+  template:
+    metadata:
+      labels:
+        app: license-server
+    spec:
+      containers:
+        - name: license-server
+          image: velai/license-server:latest   # build & push from deploy/license-server/Dockerfile
+          ports:
+            - containerPort: 5000
+          env:
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: license-server-admin
+                  key: ADMIN_TOKEN
+          volumeMounts:
+            - name: keys
+              mountPath: /app/keys
+              readOnly: true
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+              scheme: HTTPS
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+              scheme: HTTPS
+            initialDelaySeconds: 10
+      volumes:
+        - name: keys
+          secret:
+            secretName: license-server-keys
+        - name: data
+          persistentVolumeClaim:
+            claimName: license-server-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: license-server
+spec:
+  selector:
+    app: license-server
+  ports:
+    - port: 5000
+      targetPort: 5000
+  type: ClusterIP   # put behind your Ingress/LoadBalancer for external client access + real TLS
